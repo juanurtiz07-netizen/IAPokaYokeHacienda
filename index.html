@@ -1,0 +1,540 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Simulador de Inspección de Polaridad y Empaques - Ureblock</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap');
+        body {
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            background-color: #0b0f19;
+        }
+        .custom-scrollbar::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-track {
+            background: #111827;
+        }
+        .custom-scrollbar::-webkit-scrollbar-thumb {
+            background: #374151;
+            border-radius: 3px;
+        }
+    </style>
+</head>
+<body class="text-slate-100 min-h-screen pb-12">
+    <!-- Encabezado Corporativo de Calidad -->
+    <header class="bg-slate-900/90 backdrop-blur-md border-b border-slate-800 py-4 px-6 sticky top-0 z-50 shadow-lg">
+        <div class="max-w-7xl mx-auto flex flex-col sm:flex-row justify-between items-center gap-4">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 bg-gradient-to-tr from-rose-600 to-pink-500 rounded-xl flex items-center justify-center font-bold text-xl shadow-lg shadow-rose-900/20">U</div>
+                <div>
+                    <h1 class="font-bold text-base leading-none tracking-tight">UREBLOCK QUALITY SYSTEM</h1>
+                    <p class="text-xs text-slate-400 mt-1">Poka Yoke Automatizado de Polaridad y Ensamble de Foam/Cartón</p>
+                </div>
+            </div>
+            <div class="flex items-center gap-2">
+                <span class="px-3 py-1 bg-slate-800 border border-slate-700 rounded-lg text-[11px] text-slate-300 font-medium">Sitio: Guadalajara (GDL)</span>
+                <span class="px-3 py-1 bg-rose-500/10 text-rose-400 border border-rose-500/20 rounded-lg text-[11px] font-semibold animate-pulse">Piloto AI Builder</span>
+            </div>
+        </div>
+    </header>
+
+    <main class="max-w-7xl mx-auto px-4 mt-8 grid grid-cols-1 lg:grid-cols-12 gap-8">
+        <!-- Columna Izquierda: Simulador 3D del Empaque Real de Ureblock -->
+        <section class="lg:col-span-7 bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-xl flex flex-col justify-between">
+            <div>
+                <div class="flex flex-col sm:flex-row justify-between sm:items-center gap-3 mb-4">
+                    <div>
+                        <h2 class="font-bold text-lg text-slate-200 flex items-center gap-2">
+                            <span>📦</span> Inspección Virtual de Empaque (CAD 3D)
+                        </h2>
+                        <p class="text-xs text-slate-400 mt-0.5">Simulación del producto ensamblado dentro de la caja</p>
+                    </div>
+                    <!-- Selector de Número de Parte Real -->
+                    <div>
+                        <label class="text-[10px] text-slate-400 uppercase font-bold block mb-1">Seleccionar Modelo (PN):</label>
+                        <select id="model-select" onchange="loadModelFromSelect()" class="bg-slate-950 border border-slate-800 rounded px-2 py-1.5 text-xs text-rose-400 font-semibold focus:outline-none focus:border-rose-500">
+                            <option value="PN-371BA5">PN-371BA5 (Mixto: Cartón + Foam)</option>
+                            <option value="PN-371BDA">PN-371BDA (Foam Base Simple)</option>
+                            <option value="PN-371C02">PN-371C02 (Foam con Muescas Esquina)</option>
+                        </select>
+                    </div>
+                </div>
+
+                <!-- Canvas de renderizado de Three.js -->
+                <div class="relative w-full h-[400px] bg-slate-950 rounded-xl overflow-hidden border border-slate-800 shadow-inner flex items-center justify-center">
+                    <div id="canvas3d" class="w-full h-full cursor-grab active:cursor-grabbing"></div>
+                    <!-- Línea de escaneo láser -->
+                    <div id="laser-scan-line" class="absolute left-0 right-0 h-1 bg-emerald-500 shadow-[0_0_12px_#10b981] opacity-0 pointer-events-none transition-all duration-75"></div>
+                    <!-- Indicador de cámara Cenital o Perspectiva -->
+                    <div class="absolute top-3 right-3 bg-slate-900/80 border border-slate-800 rounded-lg p-1 flex gap-1 z-10">
+                        <button onclick="setCameraAngle('cenital')" class="px-2 py-1 bg-slate-950 hover:bg-slate-800 text-[10px] font-medium rounded transition">Vista Tablet (Cenital)</button>
+                        <button onclick="setCameraAngle('isometrica')" class="px-2 py-1 bg-slate-950 hover:bg-slate-800 text-[10px] font-medium rounded transition">Perspectiva 3D</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Controles de Estado de Ensamble en Piso -->
+            <div class="mt-6">
+                <span class="text-xs font-bold text-slate-400 uppercase tracking-wider block mb-3">Simular Estado Físico del Empaque (Planta GDL):</span>
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                    <button onclick="setQualityState('OK')" id="btn-state-OK" class="p-3 bg-emerald-600/10 text-emerald-400 border border-emerald-500/20 rounded-xl text-xs font-semibold flex flex-col items-center gap-1 transition">
+                        <span class="text-lg">🟢</span>
+                        <span class="text-center">Ensamble OK</span>
+                    </button>
+                    <button onclick="setQualityState('ESPEJEADO')" id="btn-state-ESPEJEADO" class="p-3 bg-slate-800 text-slate-300 border border-slate-700 hover:bg-slate-700 rounded-xl text-xs font-semibold flex flex-col items-center gap-1 transition">
+                        <span class="text-lg">🔄</span>
+                        <span class="text-center">Espejeado (NG)</span>
+                    </button>
+                    <button onclick="setQualityState('DESALINEADO')" id="btn-state-DESALINEADO" class="p-3 bg-slate-800 text-slate-300 border border-slate-700 hover:bg-slate-700 rounded-xl text-xs font-semibold flex flex-col items-center gap-1 transition">
+                        <span class="text-lg">⚠️</span>
+                        <span class="text-center">Desalineado (NG)</span>
+                    </button>
+                    <button onclick="setQualityState('AUSENCIA')" id="btn-state-AUSENCIA" class="p-3 bg-slate-800 text-slate-300 border border-slate-700 hover:bg-slate-700 rounded-xl text-xs font-semibold flex flex-col items-center gap-1 transition">
+                        <span class="text-lg">❌</span>
+                        <span class="text-center">Falta Componente</span>
+                    </button>
+                </div>
+            </div>
+        </section>
+
+        <!-- Columna Derecha: Simulación de Interfaz Power Apps para la Tablet del Auditor -->
+        <section class="lg:col-span-5 bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-xl flex flex-col justify-between">
+            <div class="h-full flex flex-col justify-between">
+                <!-- Encabezado de la Tablet -->
+                <div class="flex justify-between items-center border-b border-slate-800 pb-3 mb-4">
+                    <div class="flex items-center gap-2">
+                        <div class="w-2.5 h-2.5 bg-rose-500 rounded-full animate-pulse"></div>
+                        <span class="text-xs font-bold text-rose-400 tracking-wider uppercase">Tablet del Auditor GDL</span>
+                    </div>
+                    <span class="text-[10px] text-slate-500 font-mono">App ID: AQL-PK-01</span>
+                </div>
+
+                <!-- Pantalla Virtual de Power Apps -->
+                <div class="bg-slate-950 border border-slate-850 rounded-xl p-5 flex-1 flex flex-col justify-between min-h-[350px]">
+                    <div class="space-y-4">
+                        <div class="grid grid-cols-2 gap-3">
+                            <div>
+                                <label class="text-[9px] text-slate-400 uppercase font-bold">Número de Parte Activo:</label>
+                                <div id="pn-display-tablet" class="bg-slate-900 px-2.5 py-1.5 rounded text-xs font-mono font-bold text-slate-200 mt-1">PN-371BA5</div>
+                            </div>
+                            <div>
+                                <label class="text-[9px] text-slate-400 uppercase font-bold">Lote Auditado:</label>
+                                <input type="text" value="LOT-2906-GDL01" disabled class="w-full mt-1 bg-slate-900/50 border border-slate-850 rounded px-2.5 py-1.5 text-xs text-slate-500 font-mono font-semibold" />
+                            </div>
+                        </div>
+
+                        <!-- Panel de Detección en Tiempo Real de AI Builder -->
+                        <div class="border border-slate-850 rounded-lg p-3.5 bg-slate-900/40">
+                            <span class="text-[9px] text-slate-400 uppercase font-bold block mb-2">Lectura de IA (Matriz Geométrica):</span>
+                            <div class="grid grid-cols-2 gap-2 text-xs font-mono">
+                                <div class="bg-slate-950 p-2 rounded border border-slate-850">
+                                    <span class="text-[9px] text-slate-500 block">Esquina Ref (X)</span>
+                                    <span id="coord-esquina" class="text-slate-300 font-bold">- -</span>
+                                </div>
+                                <div class="bg-slate-950 p-2 rounded border border-slate-850">
+                                    <span class="text-[9px] text-slate-500 block">Componente Clave (X)</span>
+                                    <span id="coord-muesca" class="text-rose-400 font-bold">- -</span>
+                                </div>
+                            </div>
+                            <div class="mt-2 text-[10px] text-slate-500 flex justify-between font-mono">
+                                <span>Precisión del Modelo:</span>
+                                <span id="ia-confidence" class="font-bold text-slate-400">92.4%</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Panel de Estatus Poka Yoke (Aprobado / Bloqueado) -->
+                    <div id="status-panel" class="my-6 py-4 px-3 bg-slate-900 border border-slate-850 rounded-xl text-center transition-all duration-300">
+                        <span id="status-badge" class="text-xs font-bold px-3 py-1 bg-slate-800 rounded-full text-slate-400">ESPERANDO</span>
+                        <h4 id="status-message" class="text-xs font-semibold mt-3 text-slate-300">Alinea la tablet con la caja para escanear</h4>
+                    </div>
+
+                    <!-- Botón de Disparo de Escaneo -->
+                    <button onclick="runInspection()" id="btn-scan" class="w-full py-3.5 bg-rose-600 hover:bg-rose-700 text-slate-100 rounded-xl text-xs font-bold shadow-lg shadow-rose-950/30 active:scale-[0.98] transition flex items-center justify-center gap-2 uppercase tracking-wider">
+                        <span>📸</span>
+                        <span>Escanear y Validar (Poka Yoke)</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Métricas Acumuladas en Piso -->
+            <div class="mt-6 pt-4 border-t border-slate-800 grid grid-cols-3 gap-2 text-center">
+                <div class="bg-slate-950/40 p-2 rounded-lg border border-slate-850/50">
+                    <span class="text-[9px] text-slate-400 uppercase font-medium">Inspecciones</span>
+                    <span id="stats-total" class="block font-bold text-base text-slate-200 mt-1">0</span>
+                </div>
+                <div class="bg-slate-950/40 p-2 rounded-lg border border-slate-850/50">
+                    <span class="text-[9px] text-emerald-400 uppercase font-medium">Aprobados (OK)</span>
+                    <span id="stats-ok" class="block font-bold text-base text-emerald-400 mt-1">0</span>
+                </div>
+                <div class="bg-slate-950/40 p-2 rounded-lg border border-slate-850/50">
+                    <span class="text-[9px] text-rose-400 uppercase font-medium">Rechazados (NG)</span>
+                    <span id="stats-ng" class="block font-bold text-base text-rose-400 mt-1">0</span>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- Base de Datos Unificada en Tiempo Real (SharePoint) -->
+    <section class="max-w-7xl mx-auto px-4 mt-8">
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-xl">
+            <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-6">
+                <div>
+                    <h3 class="font-bold text-lg text-slate-200">Base de Datos de Trazabilidad (SharePoint List)</h3>
+                    <p class="text-xs text-slate-400 mt-1">Visibilidad en vivo compartida para Gerencia y Calidad</p>
+                </div>
+                <button onclick="clearSharePointLogs()" class="px-3.5 py-2 bg-slate-800 hover:bg-rose-950/30 hover:border-rose-900/30 hover:text-rose-400 border border-slate-700 rounded-lg text-xs font-semibold transition">Limpiar Historial</button>
+            </div>
+
+            <!-- Tabla de SharePoint -->
+            <div class="overflow-x-auto rounded-xl border border-slate-800 bg-slate-950 custom-scrollbar">
+                <table class="w-full text-left border-collapse text-xs">
+                    <thead>
+                        <tr class="bg-slate-900/80 border-b border-slate-850 text-slate-400">
+                            <th class="p-3">Fecha y Hora</th>
+                            <th class="p-3">Número de Parte</th>
+                            <th class="p-3">Planta / Site</th>
+                            <th class="p-3">Resultado</th>
+                            <th class="p-3">Coordenadas (IA)</th>
+                            <th class="p-3">Alerta de Defecto / Detalles</th>
+                        </tr>
+                    </thead>
+                    <tbody id="sp-table-body">
+                        <tr id="no-records-row" class="text-slate-500">
+                            <td colspan="6" class="p-5 text-center">No hay registros en este turno. Realiza un escaneo en la tablet de arriba.</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </section>
+
+    <script>
+        // --- LÓGICA DE CONTROL ---
+        let currentModel = 'PN-371BA5';
+        let qualityState = 'OK';
+        let metrics = { total: 0, ok: 0, ng: 0 };
+        
+        let audioCtx;
+
+        function initAudio() {
+            if (!audioCtx) {
+                audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            }
+        }
+
+        function triggerIndustrialBeep(type) {
+            initAudio();
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+
+            if (type === 'OK') {
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(1200, audioCtx.currentTime); // Aprobado
+                gain.gain.setValueAtTime(0.1, audioCtx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.15);
+                osc.start();
+                osc.stop(audioCtx.currentTime + 0.15);
+            } else if (type === 'NG') {
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(150, audioCtx.currentTime); // Error grave
+                gain.gain.setValueAtTime(0.2, audioCtx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.5);
+                osc.start();
+                osc.stop(audioCtx.currentTime + 0.5);
+            } else if (type === 'SCAN') {
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(800, audioCtx.currentTime); // Escaneando
+                gain.gain.setValueAtTime(0.05, audioCtx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.1);
+                osc.start();
+                osc.stop(audioCtx.currentTime + 0.1);
+            }
+        }
+
+        // --- CONFIGURACIÓN THREE.JS (3D) ---
+        const container = document.getElementById('canvas3d');
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x020617);
+
+        const camera = new THREE.PerspectiveCamera(40, container.clientWidth / container.clientHeight, 0.1, 100);
+        camera.position.set(0, 5, 0); // Cenital
+        camera.lookAt(0, 0, 0);
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(container.clientWidth, container.clientHeight);
+        container.appendChild(renderer.domElement);
+
+        const ambientLight = new THREE.AmbientLight(0xffffff, 0.6);
+        scene.add(ambientLight);
+        const dirLight = new THREE.DirectionalLight(0xffffff, 0.6);
+        dirLight.position.set(5, 10, 5);
+        scene.add(dirLight);
+
+        const empaqueGroup = new THREE.Group();
+        scene.add(empaqueGroup);
+
+        const matCarton = new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.9 });
+        const matPolietileno = new THREE.MeshStandardMaterial({ color: 0xf472b6, roughness: 0.7 });
+        const matMuesca = new THREE.MeshStandardMaterial({ color: 0xdb2777, roughness: 0.5 });
+
+        function buildModel3D() {
+            // Limpiar escena
+            while(empaqueGroup.children.length > 0) { 
+                empaqueGroup.remove(empaqueGroup.children[0]); 
+            }
+
+            // Caja Base (Común para todos)
+            const cajaGeo = new THREE.BoxGeometry(3.3, 0.5, 2.5);
+            const caja = new THREE.Mesh(cajaGeo, matCarton);
+            caja.position.y = -0.25;
+            empaqueGroup.add(caja);
+
+            if (qualityState === 'AUSENCIA') {
+                renderer.render(scene, camera);
+                return; // Solo caja vacía
+            }
+
+            if (currentModel === 'PN-371BA5') {
+                // Modelo Mixto: Divisiones de cartón y rieles de foam
+                const mixGroup = new THREE.Group();
+                
+                // Rieles de foam rosa
+                const riel1 = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.4, 2.3), matPolietileno);
+                riel1.position.set(-1.4, 0.1, 0);
+                const riel2 = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.4, 2.3), matPolietileno);
+                riel2.position.set(1.4, 0.1, 0);
+                mixGroup.add(riel1, riel2);
+
+                // Rejilla de cartón
+                for(let i = -1.0; i <= 1.0; i += 0.5) {
+                    const sep = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.35, 2.1), matCarton);
+                    sep.position.set(i, 0.15, 0);
+                    mixGroup.add(sep);
+                }
+
+                if (qualityState === 'ESPEJEADO') {
+                    mixGroup.rotation.y = Math.PI / 2; // Divisiones giradas incorrectamente
+                } else if (qualityState === 'DESALINEADO') {
+                    mixGroup.rotation.y = 0.15; // Chueco
+                    mixGroup.position.x = 0.2;
+                }
+                empaqueGroup.add(mixGroup);
+
+            } else if (currentModel === 'PN-371BDA') {
+                // Modelo Base Simple: Bloque plano de Foam
+                const foamBase = new THREE.Mesh(new THREE.BoxGeometry(3.0, 0.3, 2.2), matPolietileno);
+                foamBase.position.y = 0.1;
+
+                if (qualityState === 'ESPEJEADO') {
+                    foamBase.rotation.z = 0.1; // Encajado a la fuerza de lado
+                    foamBase.position.y = 0.2;
+                } else if (qualityState === 'DESALINEADO') {
+                    foamBase.rotation.y = 0.1; // Torcido en la caja
+                }
+                empaqueGroup.add(foamBase);
+
+            } else if (currentModel === 'PN-371C02') {
+                // Modelo Muescas Esquina: Foam con muesca asimétrica
+                const blockGroup = new THREE.Group();
+                
+                const block = new THREE.Mesh(new THREE.BoxGeometry(2.9, 0.4, 2.1), matPolietileno);
+                block.position.y = 0.1;
+                blockGroup.add(block);
+
+                // Muesca que define la polaridad
+                const muesca = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.42, 0.5), matMuesca);
+                
+                if (qualityState === 'OK') {
+                    muesca.position.set(-1.2, 0.11, -0.8); // Esquina Superior Izquierda
+                } else if (qualityState === 'ESPEJEADO') {
+                    muesca.position.set(1.2, 0.11, 0.8); // Invertido 180° (Esquina Inferior Derecha)
+                } else if (qualityState === 'DESALINEADO') {
+                    muesca.position.set(-0.8, 0.11, -0.5); // Mal pegado
+                    blockGroup.rotation.y = 0.08;
+                }
+                blockGroup.add(muesca);
+                empaqueGroup.add(blockGroup);
+            }
+
+            renderer.render(scene, camera);
+        }
+
+        buildModel3D();
+
+        // --- INTERACCIÓN UI ---
+        function loadModelFromSelect() {
+            currentModel = document.getElementById('model-select').value;
+            document.getElementById('pn-display-tablet').textContent = currentModel;
+            buildModel3D();
+        }
+
+        function setQualityState(state) {
+            qualityState = state;
+            
+            ['OK', 'ESPEJEADO', 'DESALINEADO', 'AUSENCIA'].forEach(s => {
+                const btn = document.getElementById(`btn-state-${s}`);
+                btn.className = "p-3 bg-slate-800 text-slate-300 border border-slate-700 hover:bg-slate-700 rounded-xl text-xs font-semibold flex flex-col items-center gap-1 transition";
+            });
+
+            const activeBtn = document.getElementById(`btn-state-${state}`);
+            if (state === 'OK') {
+                activeBtn.className = "p-3 bg-emerald-600/20 text-emerald-400 border border-emerald-500/40 rounded-xl text-xs font-semibold flex flex-col items-center gap-1 transition";
+            } else {
+                activeBtn.className = "p-3 bg-rose-600/20 text-rose-400 border border-rose-500/40 rounded-xl text-xs font-semibold flex flex-col items-center gap-1 transition";
+            }
+            buildModel3D();
+        }
+
+        function setCameraAngle(type) {
+            if (type === 'cenital') camera.position.set(0, 5, 0);
+            else camera.position.set(3, 4, 3);
+            camera.lookAt(0, 0, 0);
+            renderer.render(scene, camera);
+        }
+
+        // --- LÓGICA POWER APPS (ESCANEO) ---
+        function runInspection() {
+            initAudio(); // Requerido por navegadores
+            
+            const laser = document.getElementById('laser-scan-line');
+            const statusPanel = document.getElementById('status-panel');
+            const statusBadge = document.getElementById('status-badge');
+            const statusMsg = document.getElementById('status-message');
+            const btnScan = document.getElementById('btn-scan');
+
+            btnScan.disabled = true;
+            statusPanel.className = "my-6 py-4 px-3 bg-slate-900 border border-slate-800 rounded-xl text-center transition-all duration-300 animate-pulse";
+            statusBadge.className = "text-[10px] font-bold px-2.5 py-1 bg-yellow-500/10 text-yellow-400 border border-yellow-500/20 rounded-full";
+            statusBadge.textContent = "ESCANEANDO CON AI BUILDER";
+            statusMsg.textContent = "Procesando matriz geométrica de empaque...";
+
+            // Animación láser
+            laser.style.opacity = "1";
+            laser.style.top = "0%";
+            let pos = 0;
+            const scanInterval = setInterval(() => {
+                pos += 5;
+                laser.style.top = `${pos}%`;
+                triggerIndustrialBeep('SCAN');
+                if (pos >= 100) {
+                    clearInterval(scanInterval);
+                    laser.style.opacity = "0";
+                    calculatePokaYoke();
+                }
+            }, 30);
+        }
+
+        function calculatePokaYoke() {
+            const btnScan = document.getElementById('btn-scan');
+            const statusPanel = document.getElementById('status-panel');
+            const statusBadge = document.getElementById('status-badge');
+            const statusMsg = document.getElementById('status-message');
+            
+            btnScan.disabled = false;
+
+            let esqX, muescaX, result, msg, badgeClass, panelClass, soundType;
+
+            if (qualityState === 'OK') {
+                esqX = "0.14"; muescaX = "0.15";
+                result = "APROBADO";
+                msg = "🟢 OK - Ensamble y Polaridad Correctos";
+                badgeClass = "bg-emerald-500/10 text-emerald-400 border border-emerald-500/20";
+                panelClass = "border-emerald-500/40 bg-emerald-950/25";
+                soundType = 'OK';
+                metrics.ok++;
+            } else if (qualityState === 'ESPEJEADO') {
+                esqX = "0.14"; muescaX = "0.85"; // Muesca lejos del origen
+                result = "BLOQUEADO";
+                msg = "❌ RECHAZADO - Error de Polaridad (Invertido/Espejeado)";
+                badgeClass = "bg-rose-500/10 text-rose-400 border border-rose-500/20";
+                panelClass = "border-rose-500/40 bg-rose-950/25";
+                soundType = 'NG';
+                metrics.ng++;
+            } else if (qualityState === 'DESALINEADO') {
+                esqX = "0.14"; muescaX = "0.40"; 
+                result = "BLOQUEADO";
+                msg = "❌ RECHAZADO - Desalineación Geométrica Crítica";
+                badgeClass = "bg-rose-500/10 text-rose-400 border border-rose-500/20";
+                panelClass = "border-rose-500/40 bg-rose-950/25";
+                soundType = 'NG';
+                metrics.ng++;
+            } else if (qualityState === 'AUSENCIA') {
+                esqX = "0.14"; muescaX = "N/D"; 
+                result = "BLOQUEADO";
+                msg = "❌ RECHAZADO - Falta Componente Interno";
+                badgeClass = "bg-rose-500/10 text-rose-400 border border-rose-500/20";
+                panelClass = "border-rose-500/40 bg-rose-950/25";
+                soundType = 'NG';
+                metrics.ng++;
+            }
+
+            metrics.total++;
+
+            // Update UI
+            document.getElementById('coord-esquina').textContent = esqX;
+            document.getElementById('coord-muesca').textContent = muescaX;
+            document.getElementById('ia-confidence').textContent = (Math.random() * (99.8 - 90.0) + 90.0).toFixed(1) + "%";
+            
+            statusBadge.className = `text-[10px] font-bold px-2.5 py-1 rounded-full ${badgeClass}`;
+            statusBadge.textContent = result;
+            statusMsg.textContent = msg;
+            statusPanel.className = `my-6 py-4 px-3 border rounded-xl text-center transition-all duration-300 ${panelClass}`;
+
+            triggerIndustrialBeep(soundType);
+
+            // Update Metrics
+            document.getElementById('stats-total').textContent = metrics.total;
+            document.getElementById('stats-ok').textContent = metrics.ok;
+            document.getElementById('stats-ng').textContent = metrics.ng;
+
+            // Log to SharePoint table
+            writeSharePointRow(currentModel, esqX, muescaX, result, msg);
+        }
+
+        function writeSharePointRow(pn, esqX, muescaX, result, msg) {
+            document.getElementById('no-records-row').style.display = 'none';
+            const tbody = document.getElementById('sp-table-body');
+            const row = document.createElement('tr');
+            
+            const time = new Date().toLocaleTimeString();
+            const badgeStyle = result === 'APROBADO' ? 'text-emerald-400 bg-emerald-500/10 border-emerald-500/25' : 'text-rose-400 bg-rose-500/10 border-rose-500/25';
+            
+            row.className = "border-b border-slate-900 hover:bg-slate-900/40 transition font-mono";
+            row.innerHTML = `
+                <td class="p-3 text-slate-400 font-sans">${time}</td>
+                <td class="p-3 text-slate-200 font-bold">${pn}</td>
+                <td class="p-3 text-slate-400 font-sans">GDL-Línea 2</td>
+                <td class="p-3"><span class="px-2 py-0.5 border rounded-full font-bold text-[9px] tracking-wider ${badgeStyle}">${result}</span></td>
+                <td class="p-3 text-slate-400">X1: ${esqX} | X2: ${muescaX}</td>
+                <td class="p-3 text-slate-300 font-sans">${msg}</td>
+            `;
+            tbody.insertBefore(row, tbody.firstChild);
+        }
+
+        function clearSharePointLogs() {
+            document.getElementById('sp-table-body').innerHTML = `<tr id="no-records-row" class="text-slate-500"><td colspan="6" class="p-5 text-center">No hay registros en este turno. Realiza un escaneo en la tablet de arriba.</td></tr>`;
+            metrics = { total: 0, ok: 0, ng: 0 };
+            document.getElementById('stats-total').textContent = 0;
+            document.getElementById('stats-ok').textContent = 0;
+            document.getElementById('stats-ng').textContent = 0;
+            document.getElementById('coord-esquina').textContent = "- -";
+            document.getElementById('coord-muesca').textContent = "- -";
+            
+            const statusPanel = document.getElementById('status-panel');
+            statusPanel.className = "my-6 py-4 px-3 bg-slate-900 border border-slate-850 rounded-xl text-center transition-all duration-300";
+            document.getElementById('status-badge').className = "text-xs font-bold px-3 py-1 bg-slate-800 rounded-full text-slate-400";
+            document.getElementById('status-badge').textContent = "ESPERANDO";
+            document.getElementById('status-message').textContent = "Alinea la tablet con la caja para escanear";
+            document.getElementById('status-message').className = "text-xs font-semibold mt-3 text-slate-300";
+        }
+    </script>
+</body>
+</html>
